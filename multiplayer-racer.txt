@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Multiplayer Racer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial;
+      background: #111;
+      color: white;
+      text-align: center;
+    }
+
+    canvas {
+      background: #222;
+      display: block;
+      margin: 10px auto;
+    }
+
+    button, input {
+      padding: 10px;
+      margin: 5px;
+      font-size: 16px;
+    }
+  </style>
+</head>
+
+<body>
+
+<h2>🚗 Multiplayer Racing</h2>
+
+<button onclick="createRoom()">Create Room</button>
+
+<input id="roomInput" placeholder="Room Code">
+<button onclick="joinRoom()">Join Room</button>
+
+<p id="info"></p>
+
+<canvas id="game" width="600" height="400"></canvas>
+
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<script src="game.js"></script>
+
+</body>
+</html>const socket = io("https://your-game.onrender.com");
+// 👆 REPLACE THIS AFTER YOU DEPLOY SERVER
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let room = null;
+let players = {};
+let myId = null;
+
+const keys = {};
+
+document.addEventListener("keydown", e => keys[e.key] = true);
+document.addEventListener("keyup", e => keys[e.key] = false);
+
+function createRoom() {
+  socket.emit("createRoom");
+}
+
+function joinRoom() {
+  const code = document.getElementById("roomInput").value;
+  socket.emit("joinRoom", code);
+}
+
+socket.on("roomCreated", (code) => {
+  room = code;
+  document.getElementById("info").innerText = "Room: " + code;
+});
+
+socket.on("roomJoined", (code) => {
+  room = code;
+  document.getElementById("info").innerText = "Joined Room: " + code;
+});
+
+socket.on("startGame", (serverPlayers) => {
+  players = serverPlayers;
+  myId = socket.id;
+  loop();
+});
+
+socket.on("updatePlayers", (serverPlayers) => {
+  players = serverPlayers;
+});
+
+function update() {
+  if (!players[myId]) return;
+
+  let p = players[myId];
+
+  if (keys["w"]) p.y -= 4;
+  if (keys["s"]) p.y += 4;
+  if (keys["a"]) p.x -= 4;
+  if (keys["d"]) p.x += 4;
+
+  socket.emit("playerMove", {
+    room,
+    x: p.x,
+    y: p.y
+  });
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  let i = 0;
+
+  for (let id in players) {
+    let p = players[id];
+
+    ctx.fillStyle = (id === myId) ? "red" : "blue";
+    ctx.fillRect(p.x, p.y, 40, 20);
+
+    ctx.fillStyle = "white";
+    ctx.fillText(i === 0 ? "P1" : "P2", p.x, p.y - 5);
+
+    i++;
+  }
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
